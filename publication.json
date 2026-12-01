@@ -12,7 +12,7 @@
     "metadataSource": "starhermit.txt",
     "createdAt": "2026-09-01T07:01:05.210476+00:00",
     "coverArtSource": "manifest",
-    "coverArtUpdatedAt": "2026-11-28T15:45:36.113081+00:00",
+    "coverArtUpdatedAt": "2026-12-01T20:40:28.028279+00:00",
     "submittedByUserId": "2712e04e-461b-4d23-81ae-e40b429128a8",
     "submittedByUsername": "starhermit",
     "hosting": {
@@ -22,9 +22,9 @@
       "pinnedCommitSha": null,
       "deployedCommitSha": null,
       "deployError": null,
-      "deployedAt": "2026-11-28T15:45:36.102901+00:00",
+      "deployedAt": "2026-12-01T20:40:28.018318+00:00",
       "externalLaunchUrl": null,
-      "engineVersion": "1.53.0",
+      "engineVersion": "1.55.0",
       "deployWarning": null
     },
     "description": "Roll a paint ball through corridor mazes until every tile is painted, in as few moves as possible.",
@@ -36,19 +36,19 @@
     "links": [],
     "isDisabled": false
   },
-  "publishedAt": "2026-11-28T15:45:36.259Z",
-  "sourceCommit": "dc8cf15247257f1f2ae33c1f049bdec5cdf4236a",
-  "bytesReceived": 1016982,
-  "archiveSha256": "a10f5e17e5f055d2949c36176531d21d273643f11194bb51cf26a488c78e00f9",
+  "publishedAt": "2026-12-01T20:40:28.225Z",
+  "sourceCommit": "8b5479a6b901de390adc6e2683f60636f9f7e5c9",
+  "bytesReceived": 1016923,
+  "archiveSha256": "457c4a48cc34b9e35b07d72eb798aa252ede1e4e1bb632e6e20a7bc0a23282cb",
   "indexSha256": "c01ec6b2f71e138d966d1135d333b8a868342fee968f2af0ee62c84b9faf8a23",
   "result": {
     "clientPublished": true,
     "serverImageLoaded": false,
     "imageDigest": null,
-    "bytesReceived": 1016982,
+    "bytesReceived": 1016923,
     "mode": "replace",
     "filesRemoved": 0,
-    "engineVersion": "1.53.0",
+    "engineVersion": "1.55.0",
     "deployWarning": null
   },
   "liveVerification": {
