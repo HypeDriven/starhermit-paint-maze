@@ -10,11 +10,11 @@ import { withLanguageRender as __l10nRender } from "./l10n/menu.ts";
 // the screens' state (title, levels, game, the finish and how-to cards) and
 // input: the roll keys and pad, swipes and taps on the board, and every button.
 import "./i18n.ts";
-import { clipboard, files, frame, levelSettings, onPreferencesChange, onQuit, onRender, onStart, onSuspend, onUpdate, preferences } from "starhermit:engine";
+import { clipboard, files, frame, levelSettings, onPreferencesChange, onQuit, onRender, onStart, onSuspend, onUpdate, preferences, setReady } from "starhermit:engine";
 import { onAction, onPointerButton, onTouch } from "starhermit:input";
 import * as ui from "starhermit:ui";
 import { onSessionEnded, requestSignIn } from "starhermit:platform";
-import { rules, storage, type Board, type Dir, type Level, type State } from "./game.ts";
+import { rules, storage, type Board, type Challenge, type Dir, type Level, type Outcome, type State } from "./game.ts";
 import { account, t } from "./i18n.ts";
 import * as audio from "./audio.ts";
 import * as platform from "./platform.ts";
@@ -23,7 +23,7 @@ import * as render from "./render.ts";
 import { drawScreens } from "./screens.ts";
 import { applyWorld, initStyles } from "./style.ts";
 
-export type Screen = "title" | "levels" | "game";
+export type Screen = "title" | "levels" | "challenges" | "game";
 export type Overlay = null | "complete" | "howto";
 
 type Text = () => string;
@@ -44,6 +44,10 @@ export const game = {
   level: null as Level | null,
   board: null as Board | null,
   state: null as State | null,
+  challenge: null as Challenge | null,
+  timeStarted: false,
+  elapsedMs: 0,
+  resolution: null as Outcome | null,
   history: [] as State[],
   dirs: "",
   /** Rolls whose animation has not finished (main.js game.pending). */
@@ -53,12 +57,14 @@ export const game = {
   world: "studio",
   /** The hinted roll (its arrow button shows as primary until the next roll). */
   hintDir: null as Dir | null,
+  /** Hints taken in this attempt (a restart or replay starts again at 0). */
+  hintsUsed: 0,
   /** The tip card: a tutorial tip, or a hint's flashed message (null: hidden). */
   tip: null as Text | null,
   /** When the finish card opens, and when the three-star chime plays. */
   completeAt: null as number | null,
   perfectAt: null as number | null,
-  complete: null as null | { worldEnd: boolean; last: boolean; world: string; moves: number; par: number; newBest: boolean; stars: number },
+  complete: null as null | { reason: Outcome; challenge: boolean; worldEnd: boolean; last: boolean; world: string; moves: number; par: number; newBest: boolean; stars: number; noHints: boolean },
   /** The finish card's leaderboard line (undefined: none; null: posting). */
   lb: undefined as undefined | null | { posted: boolean; rank: number | null },
 };
@@ -100,15 +106,42 @@ export function nextLevelIndex(): number {
 
 // ------------------------------------------------------------------ level flow
 export function startLevel(i: number, fresh_ = false): void {
-  const level = game.levels[i]!;
+  startRound(game.levels[i]!, i, null, fresh_);
+}
+
+export function startChallenge(challenge: Challenge): void {
+  const index = game.levels.findIndex((level) => level.id === challenge.source);
+  if (index === -1) return;
+  const level = game.levels[index]!;
+  const rows = level.rows.map((row, y) => [...row].map((tile, x) =>
+    challenge.crushers?.some(([cx, cy]) => x === cx && y === cy) ? "C" : tile).join(""));
+  startRound({ ...level, rows, moveLimit: challenge.moveLimit, timeLimitMs: challenge.timeLimitMs }, index, challenge, true);
+}
+
+export function challengeTitle(challenge: Challenge): string {
+  return t(challenge.kind === "moves" ? "challengeMoves" : challenge.kind === "time" ? "challengeTime" : "challengeCrushers");
+}
+
+export function challengeBrief(challenge: Challenge): string {
+  if (challenge.kind === "moves") return t("challengeMovesBrief", { n: challenge.moveLimit! });
+  if (challenge.kind === "time") return t("challengeTimeBrief", { n: challenge.timeLimitMs! / 1000 });
+  return t("challengeCrusherBrief");
+}
+
+function startRound(level: Level, i: number, challenge: Challenge | null, fresh_: boolean): void {
   game.idx = i;
   game.level = level;
   game.board = rules.parseLevel(level);
+  game.challenge = challenge;
+  game.timeStarted = false;
+  game.elapsedMs = 0;
+  game.resolution = null;
   game.history = [];
   game.dirs = "";
   game.finished = false;
   game.pending = 0;
   game.hintDir = null;
+  game.hintsUsed = 0;
   game.completeAt = null;
   game.perfectAt = null;
   game.complete = null;
@@ -135,6 +168,11 @@ export function startLevel(i: number, fresh_ = false): void {
 }
 
 function showTip(): void {
+  const challenge = game.challenge;
+  if (challenge) {
+    game.tip = () => challengeBrief(challenge);
+    return;
+  }
   const i = game.idx;
   const firstOfWorld = i > 0 && game.levels[i - 1]!.world !== game.levels[i]!.world;
   const key = i === 0 ? "tut1" : i === 1 ? "tut2" : i === 2 ? "tut3" : firstOfWorld && game.levels[i]!.world === game.worlds[1] ? "tutWorld" : null;
@@ -142,6 +180,7 @@ function showTip(): void {
 }
 
 function saveCurrent(): void {
+  if (game.challenge) return;
   profile().current = game.finished || !game.level ? null : { id: game.level.id, dirs: game.dirs };
   platform.saveProgress();
 }
@@ -163,13 +202,14 @@ export function roll(dir: Dir): void {
     announce(t("blocked"));
     return;
   }
+  if (board.timeLimitMs) game.timeStarted = true;
   // The logical state advances at once; animations play back in order.
   game.history.push(game.state);
   game.dirs += dir;
   const from = game.state.pos;
   game.state = r.state;
-  const done = rules.isComplete(r.state);
-  if (done) game.finished = true;
+  game.resolution = rules.outcome(board, r.state, game.elapsedMs);
+  if (game.resolution) game.finished = true;
   else saveCurrent();
   game.pending++;
   render.animateRoll(from, dir, r.path, r.newly, r.state,
@@ -178,26 +218,31 @@ export function roll(dir: Dir): void {
       if (game.level !== level) return;
       game.pending = Math.max(0, game.pending - 1);
       audio.play(r.newly.length ? "splat" : "stop", { gain: r.newly.length ? 0.55 : 0.7 });
-      announce(t("rolled", { dir: t("dir." + dir), n: r.newly.length, left: r.state.remaining }));
-      if (done) finish();
+      announce(r.struck !== null ? t("crusherHit", { n: r.state.crushersLeft.length })
+        : t("rolled", { dir: t("dir." + dir), n: r.newly.length, left: r.state.remaining }));
+      if (game.finished && game.pending === 0) finish();
     });
 }
 
 function finish(): void {
   const level = game.level!, state = game.state!;
-  const stars = rules.starsFor(state.moves, level.par);
-  const hadRecord = !!profile().progress[level.id];
-  const newBest = storage.recordResult(profile(), level.id, state.moves, stars);
-  saveCurrent();
+  const reason = game.resolution;
+  if (!reason || game.complete) return;
+  const challenge = !!game.challenge;
+  const cleared = reason === "complete";
+  const stars = cleared ? rules.starsFor(state.moves, level.par) : 0;
+  const hadRecord = !challenge && !!profile().progress[level.id];
+  const newBest = cleared && !challenge && storage.recordResult(profile(), level.id, state.moves, stars);
+  if (!challenge) saveCurrent();
   game.tip = null;
-  render.celebrate();
-  const last = game.idx === game.levels.length - 1;
-  const worldEnd = last || game.levels[game.idx + 1]!.world !== level.world;
-  audio.play(last ? "finale" : worldEnd ? "world" : "complete");
+  if (cleared) render.celebrate();
+  const last = !challenge && game.idx === game.levels.length - 1;
+  const worldEnd = !challenge && (last || game.levels[game.idx + 1]!.world !== level.world);
+  audio.play(cleared ? last ? "finale" : worldEnd ? "world" : "complete" : "bump");
   if (stars === 3) game.perfectAt = now() + 0.35;
-  game.complete = { worldEnd, last, world: level.world, moves: state.moves, par: level.par, newBest: hadRecord && newBest, stars };
-  postStars(level);
-  game.completeAt = now() + (render.isReducedMotion() ? 0.15 : 0.75);
+  game.complete = { reason, challenge, worldEnd, last, world: level.world, moves: state.moves, par: level.par, newBest: hadRecord && newBest, stars, noHints: game.hintsUsed === 0 };
+  if (!challenge && cleared) postStars(level);
+  game.completeAt = now() + (render.isReducedMotion() || !cleared ? 0.15 : 0.75);
 }
 
 // Signed in only: the total star count goes to the platform board after each finished level (score-script.js),
@@ -228,12 +273,13 @@ export function undo(): void {
 
 export function restart(): void {
   if (!canUndo() || app.overlay) return;
-  profile().current = null;
-  startLevel(game.idx, true);
+  if (!game.challenge) profile().current = null;
+  replay();
 }
 
 export function hint(): void {
   if (!canHint() || !game.level || app.overlay) return;
+  game.hintsUsed++;
   const sol = rules.solve(game.board!, game.state!, 80000);
   audio.play("hint", { gain: 0.4 });
   if (!sol) {
@@ -251,16 +297,27 @@ export function hint(): void {
 }
 
 export function nextLevel(): void { startLevel(Math.min(game.idx + 1, game.levels.length - 1), true); }
-export function replay(): void { startLevel(game.idx, true); }
-export function toLevels(): void { app.overlay = null; goTo("levels", "current-level"); }
+export function replay(): void {
+  if (game.challenge) startChallenge(game.challenge);
+  else startLevel(game.idx, true);
+}
+export function toLevels(): void {
+  app.overlay = null;
+  if (game.challenge) goTo("challenges", `challenge-${game.challenge.kind}`);
+  else goTo("levels", "current-level");
+}
 export function play(): void { startLevel(nextLevelIndex()); }
 
-/** Esc (the back action): closes a card (not the finish card), else goes back a screen. */
+/** Esc (the back action): closes a card, leaves a challenge's finish card for the Challenges screen (a Journey finish card stays), else goes back a screen. */
 function back(): void {
   if (fresh(0)) return;
-  if (app.overlay) { if (app.overlay !== "complete") closeOverlay(); return; }
+  if (app.overlay) {
+    if (app.overlay !== "complete") closeOverlay();
+    else if (game.challenge) toLevels();
+    return;
+  }
   if (app.screen === "game") toLevels();
-  else if (app.screen === "levels") goTo("title");
+  else if (app.screen === "levels" || app.screen === "challenges") goTo("title");
 }
 
 // ------------------------------------------------------------------ the platform
@@ -345,6 +402,7 @@ function pointerInput(): void {
 
 // ------------------------------------------------------------------ lifecycle
 let lookKey = "";
+let loadingProgress: number | null = 0;
 function applyLook(): void {
   const f = frame();
   const k = f.level;
@@ -353,7 +411,12 @@ function applyLook(): void {
   render.setLook(lookFor(levelSettings(f.level)));
 }
 
-onStart(() => {
+onStart(async () => {
+  setReady(false, { label: "Paint Maze" });
+  const clips = [...new Set(Object.values(audio.SFX))].map((name) => `sfx/${name}.opus`);
+  await files.fetch(["assets/ui-style.json", "data/levels.json", ...clips], ({ loadedBytes, totalBytes }) => {
+    loadingProgress = totalBytes > 0 ? loadedBytes / totalBytes : 1;
+  });
   showCursor();
   initStyles();
   platform.initPlatform(now);
@@ -364,13 +427,25 @@ onStart(() => {
   audio.loadSfx();
   applyLook();
   goTo("title");
+  loadingProgress = null;
+  setReady(true);
 });
 onPreferencesChange((p) => render.setReducedMotion(p.reducedMotion));
 onSessionEnded(() => toast(account("signedOut")));
 onSuspend(() => platform.flush());
 onQuit(() => platform.flush());
 
-onUpdate(() => {
+onUpdate((dt) => {
+  if (loadingProgress !== null) return;
+  const board = game.board, state = game.state;
+  if (board?.timeLimitMs && state && game.timeStarted && !game.finished && app.screen === "game") {
+    game.elapsedMs = Math.min(board.timeLimitMs, game.elapsedMs + dt * 1000);
+    if (game.elapsedMs >= board.timeLimitMs) {
+      game.resolution = "time-up";
+      game.finished = true;
+      if (game.pending === 0) finish();
+    }
+  }
   applyLook();
   applyWorld(game.world, ui.preferences().highContrast);
   render.update();
@@ -379,10 +454,18 @@ onUpdate(() => {
   if (game.perfectAt !== null && time >= game.perfectAt) { game.perfectAt = null; audio.play("perfect", { gain: 0.6 }); }
   if (game.completeAt !== null && time >= game.completeAt) {
     game.completeAt = null;
-    if (game.finished && app.screen === "game") openOverlay("complete", game.complete?.last ? "btn-replay" : "btn-next");
+    if (game.finished && app.screen === "game") openOverlay("complete", game.complete?.last || game.complete?.challenge ? "btn-replay" : "btn-next");
   }
 });
 onRender(__l10nRender(() => {
+  if (loadingProgress !== null) {
+    const progress = loadingProgress;
+    ui.place("loading", "center", () => ui.column("loading-content", () => {
+      ui.heading("Paint Maze");
+      ui.progress(progress, 200);
+    }, { align: "center" }));
+    return;
+  }
   drawScreens();
   pointerInput();
 }));

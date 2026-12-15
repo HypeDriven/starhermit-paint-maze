@@ -1,8 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as R from '../src/rules.js';
 
 const ring = { w: 5, h: 5, rows: ['#####', '#...#', '#.#.#', '#...#', '#####'], start: [1, 1] };
+
+test('the last allowed roll can win, and incomplete paint runs out of moves', () => {
+  const board = R.parseLevel({ ...ring, moveLimit: 4 });
+  assert.equal(R.outcome(board, R.replay(board, 'DRUL')), 'complete');
+  assert.equal(R.outcome(board, R.replay(board, 'RLRL')), 'out-of-moves');
+  assert.equal(R.solve(board, R.replay(board, 'RLR')), null);
+});
+
+test('time rush expires at the deadline', () => {
+  const board = R.parseLevel({ ...ring, timeLimitMs: 25000 });
+  const state = R.replay(board, 'R');
+  assert.equal(R.outcome(board, state, 24999), null);
+  assert.equal(R.outcome(board, state, 25000), 'time-up');
+});
+
+test('crossing a crusher paints it, and only a landing clears it', () => {
+  const { levels } = JSON.parse(readFileSync(new URL('../data/levels.json', import.meta.url), 'utf8'));
+  const original = levels.find((level) => level.id === 'gallery-1');
+  const rows = [...original.rows];
+  rows[1] = rows[1].slice(0, 4) + 'C' + rows[1].slice(5);
+  const board = R.parseLevel({ ...original, rows });
+  const miss = R.replay(board, 'RDLULR');
+  assert.equal(miss.remaining, 0);
+  assert.equal(miss.crushersLeft.length, 1);
+  assert.equal(R.outcome(board, miss), 'missed-crusher');
+  assert.equal(R.solve(board, miss), null);
+  const solution = R.solve(board, R.createState(board));
+  assert.equal(solution, 'ULRDLU');
+  const clear = R.replay(board, solution);
+  assert.equal(R.outcome(board, clear), 'complete');
+  assert.deepEqual(R.restore(board, R.snapshot(clear)), clear);
+});
 
 test('parseLevel indexes floor tiles and rejects bad input', () => {
   const b = R.parseLevel(ring);

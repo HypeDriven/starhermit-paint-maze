@@ -1,0 +1,35 @@
+# viewport 960x640
+ready
+until 240 =Challenges
+click =Challenges
+until 100 =Crusher tiles
+click =Crusher tiles
+until 100 Crushers
+key ArrowRight 1
+frames 40
+key ArrowDown 1
+frames 40
+key ArrowLeft 1
+frames 40
+key ArrowUp 1
+frames 40
+key ArrowLeft 1
+frames 40
+key ArrowRight 1
+until 120 =Crusher missed
+click =Replay
+until 100 Crushers
+key ArrowUp 1
+frames 40
+expect Crushers
+key ArrowLeft 1
+frames 40
+key ArrowRight 1
+frames 40
+key ArrowDown 1
+frames 40
+key ArrowLeft 1
+frames 40
+key ArrowUp 1
+until 120 =Painted!
+save crusher-tiles-won

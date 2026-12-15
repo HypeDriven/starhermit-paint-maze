@@ -57,11 +57,11 @@ const desktop = [
   ['key', 'Escape'], ['wait', 1000], ['expect', 'Workshop'], ['shot', 'levels'],
 ];
 const touch = [
-  ['shot', 'title'], ['role', 'Play'], ['wait', 1500], ['shot', 'level1'], ['swipe', 'right'], ['wait', 2000], ['expect', 'Painted!'],
-  ['shot', 'complete'], ['role', 'Next level'], ['wait', 1200], ['role', 'Roll right'], ['wait', 600], ['role', 'Roll down'], ['wait', 2000],
+  ['shot', 'title'], ['role', 'Play'], ['wait', 1500], ['shot', 'level1'], ['swipe', 'right'], ['wait', 4500], ['expect', 'Painted!'],
+  ['shot', 'complete'], ['role', 'Next level'], ['wait', 1200], ['role', 'Roll right'], ['wait', 600], ['role', 'Roll down'], ['wait', 4500],
   ['expect', 'Painted!'], ['role', 'Next level'], ['wait', 1200], ['role', 'Hint'], ['wait', 600], ['expect', 'Try rolling'], ['shot', 'hint'],
   ['swipe', 'down'], ['wait', 800], ['role', 'Undo'], ['wait', 500], ['swipe', 'down'], ['wait', 800], ['swipe', 'right'], ['wait', 800],
-  ['swipe', 'up'], ['wait', 800], ['swipe', 'left'], ['wait', 2000], ['expect', 'Painted!'], ['shot', 'complete3'],
+  ['swipe', 'up'], ['wait', 800], ['swipe', 'left'], ['wait', 4500], ['expect', 'Painted!'], ['shot', 'complete3'],
   ['role', 'Next level'], ['wait', 1200], ['role', 'Levels'], ['wait', 1000], ['expect', 'Workshop'], ['shot', 'levels'],
 ];
 const views = [
@@ -100,21 +100,23 @@ for (const v of views) {
     const pts = Array.from({ length: 7 }, (_, i) => ({ x: x0 + dx * box.width * i / 6, y: y0 + dy * box.height * i / 6 }));
     if (cdp) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pts[0]] });
-      for (const p of pts.slice(1)) { await page.waitForTimeout(16); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] }); }
+      for (const p of pts.slice(1)) { await page.waitForTimeout(60); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] }); }
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     } else {
       await page.mouse.move(pts[0].x, pts[0].y); await page.mouse.down();
-      for (const p of pts.slice(1)) { await page.waitForTimeout(16); await page.mouse.move(p.x, p.y); }
+      for (const p of pts.slice(1)) { await page.waitForTimeout(60); await page.mouse.move(p.x, p.y); }
       await page.mouse.up();
     }
   }
+  let si = 0;
   for (const [op, a] of v.steps) {
+    si++;
     try {
       if (op === 'key') { await page.keyboard.down(a); await page.waitForTimeout(80); await page.keyboard.up(a); await page.waitForTimeout(80); }
       if (op === 'wait') await page.waitForTimeout(a);
       if (op === 'role') await press(page.getByRole('button', { name: a, exact: true }).first());
       if (op === 'drag' || op === 'swipe') await swipe(a);
-      if (op === 'expect' && !(await seen(a))) problems.push(`expected "${a}" on screen`);
+      if (op === 'expect' && !(await seen(a))) problems.push(`expected "${a}" on screen (step ${si})`);
       if (op === 'shot' && shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: join(shots, `${v.name}-${a}.png`) }); }
     } catch (e) { problems.push(`${op} ${typeof a === 'string' ? a : JSON.stringify(a)}: ${e.message.split('\n')[0]}`); }
   }

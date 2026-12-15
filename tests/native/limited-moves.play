@@ -1,0 +1,34 @@
+# viewport 390x844
+ready
+until 240 =Challenges
+touch =Challenges
+until 100 =Limited moves
+touch =Limited moves
+until 100 Rolls left
+touch =Roll left
+frames 40
+touch =Roll right
+frames 40
+touch =Roll left
+frames 40
+touch =Roll right
+frames 40
+touch =Roll left
+frames 40
+touch =Roll right
+until 120 =Out of rolls
+touch =Replay
+until 120 Rolls left
+touch =Roll left
+frames 40
+touch =Roll up
+frames 40
+touch =Roll down
+frames 40
+touch =Roll right
+frames 40
+touch =Roll up
+frames 40
+touch =Roll right
+until 120 =Painted!
+save limited-moves-won

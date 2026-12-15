@@ -1,0 +1,25 @@
+# viewport 960x640
+ready
+until 240 =Challenges
+click =Challenges
+until 100 =Time rush
+click =Time rush
+until 100 25s
+key ArrowDown 1
+frames 40
+key ArrowLeft 1
+frames 40
+key ArrowUp 1
+frames 40
+key ArrowDown 1
+frames 40
+key ArrowRight 1
+frames 40
+key ArrowUp 1
+frames 40
+key ArrowLeft 1
+frames 40
+key ArrowDown 1
+until 120 =Painted!
+expect Finished with
+save time-rush-won

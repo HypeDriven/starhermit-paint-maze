@@ -333,6 +333,19 @@ export function drawBoard(x: number, y: number, w: number, h: number): void {
     }
     if (shine) draw.rect(X(px), Y(py + T * 0.12), T * sc, T * 0.12 * sc, shine);
   }
+  for (const cell of board.crushers) {
+    const [cx, cy] = xy(cell);
+    const px = X(lay.ox + (cx + 0.5) * T), py = Y(lay.oy + (cy + 0.5) * T);
+    const intact = state.crushersLeft.includes(cell);
+    const radius = T * sc * 0.36;
+    const diamond = (r: number, color: string): void => {
+      draw.polygon([[px, py - r], [px + r, py], [px, py + r], [px - r, py]], color);
+    };
+    diamond(radius, "#251826");
+    diamond(radius * 0.8, intact ? "#ffcf5a" : "#a8f1cf");
+    draw.text(intact ? "!" : "✓", px, py - radius * 0.75,
+      { size: radius * 1.4, align: "center", weight: "800", color: "#251826" });
+  }
   // The finish wave: a white ripple outward from the ball.
   const wave = celebrateAt ? (t - celebrateAt) / 900 : -1;
   if (wave >= 0 && wave < 1.6) {
@@ -378,4 +391,11 @@ export function drawBoard(x: number, y: number, w: number, h: number): void {
   if (look.shadows) draw.ellipse(X(cx + r * 0.15), Y(cy + r * 0.75), r * 0.85 * sx * sc, r * 0.32 * sc, rgba("#141428", 0.25));
   const half = bakeBall();
   draw.image(ballSprite!, X(cx) - half * sx, Y(cy) - half * sy, half * 2 * sx, half * 2 * sy);
+}
+
+export function cellBounds(cell: number): { x: number; y: number; width: number; height: number } {
+  const [column, row] = xy(cell);
+  const size = lay.tile * lay.sc;
+  return { x: lay.x + (lay.ox + column * lay.tile) * lay.sc,
+    y: lay.y + (lay.oy + row * lay.tile) * lay.sc, width: size, height: size };
 }

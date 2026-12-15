@@ -25,15 +25,15 @@ import { frame } from "starhermit:engine";
 import { bindings } from "starhermit:input";
 import * as draw from "starhermit:draw";
 import * as ui from "starhermit:ui";
-import { rules, type Dir } from "./game.ts";
+import { CHALLENGES, rules, type Dir } from "./game.ts";
 import { account, t } from "./i18n.ts";
 import * as platform from "./platform.ts";
 import * as render from "./render.ts";
 import { worldColors } from "./style.ts";
 import {
-  app, boardRect, canHint, canUndo, cardRect, closeOverlay, copyInvite, fresh, game, goTo, hint, isUnlocked, lbLine,
+  app, boardRect, canHint, canUndo, cardRect, challengeBrief, challengeTitle, closeOverlay, copyInvite, fresh, game, goTo, hint, isUnlocked, lbLine,
   legalDirs, levelNumber, nextLevel, nextLevelIndex, openOverlay, play, pointerActivation, profile, replay, restart, roll, signIn,
-  started, startLevel, toLevels, totalStars, undo, worldName,
+  started, startChallenge, startLevel, toLevels, totalStars, undo, worldName,
 } from "./main.ts";
 
 // ------------------------------------------------------------------ layout and helpers
@@ -119,6 +119,7 @@ export function drawScreens(): void {
   draw.box(0, 0, f.width, f.height, { background: { type: "linear", stops: [c.bg, c.bg2] }, radius: 0 });
   if (app.screen === "game" && game.board) gameScreen(L);
   else if (app.screen === "levels") levelsScreen(L);
+  else if (app.screen === "challenges") challengesScreen(L);
   else titleScreen(L);
   if (app.overlay) overlay(L);
   syncPill(L);
@@ -173,6 +174,7 @@ function titleScreen(L: Layout): void {
     button({ id: "btn-play", text: t(started() ? "continue" : "play"), cls: "big", act: play });
     flow("title-row", [
       { id: "btn-levels", text: t("levels"), act: () => goTo("levels", "current-level") },
+      { id: "btn-challenges", text: t("challenges"), act: () => goTo("challenges", "challenge-moves") },
       { id: "btn-howto", text: t("howTo"), act: () => openOverlay("howto", "btn-howto-close") },
       { id: "btn-settings", text: t("settings"), act: () => __l10nOptions() },
     ], iw);
@@ -182,6 +184,20 @@ function titleScreen(L: Layout): void {
     if (acct.length) flow("title-account", acct, iw);
     para(t("starsTotal", { n: totalStars(), total: game.levels.length * 3 }), iw, "muted", "title-stars", true);
   }, L.land ? 8 : 14);
+}
+
+function challengesScreen(L: Layout): void {
+  const w = Math.min(520, L.lw - 24);
+  centered("challenges", L, w, (iw) => {
+    ui.style(__l10nStyle("h2")).heading(t("challenges"));
+    for (const challenge of CHALLENGES) {
+      ui.column(`challenge-card-${challenge.kind}`, () => {
+        button({ id: `challenge-${challenge.kind}`, text: challengeTitle(challenge), cls: "primary", act: () => startChallenge(challenge) });
+        para(challengeBrief(challenge), iw, "muted", `challenge-brief-${challenge.kind}`, true);
+      }, { width: iw, spacing: 6, align: "center" });
+    }
+    button({ id: "btn-challenges-back", text: t("back"), act: () => goTo("title") });
+  }, 14);
 }
 
 // ------------------------------------------------------------------ top bar
@@ -272,22 +288,29 @@ function worldSection(wld: string, w: number, current: number): void {
 const GLYPH: Record<Dir, string> = { U: "↑", D: "↓", L: "←", R: "→" };
 function gameScreen(L: Layout): void {
   const lvl = game.level!, st = game.state!;
+  const maze = game.board!;
   const f = frame();
-  const top = topBar(L, "game", { id: "btn-menu", text: t("levels"), icon: "☰", act: toLevels }, t("levelOf", { world: worldName(lvl.world), n: levelNumber(game.idx) }), () => {
+  const title = game.challenge ? challengeTitle(game.challenge) : t("levelOf", { world: worldName(lvl.world), n: levelNumber(game.idx) });
+  const top = topBar(L, "game", { id: "btn-menu", text: game.challenge ? t("challenges") : t("levels"), icon: "☰", act: toLevels }, title, () => {
     button({ id: "btn-settings-game", text: t("settings"), icon: "⚙", cls: "icon", act: () => __l10nOptions() }, 44, 44);
   });
   // .hud: Moves, Par, Left and the star rating so far.
   let y = top + (L.land ? 0 : 2);
   const hudSize = L.land ? 14 : 15;
+  const stats: [string, string, string | number][] = [["hud-moves", "moves", st.moves], ["hud-left", game.challenge ? "unpainted" : "left", st.remaining]];
+  if (!game.challenge) stats.splice(1, 0, ["hud-par", "par", lvl.par]);
+  if (maze.moveLimit) stats.push(["hud-moves-left", "movesLeft", Math.max(0, maze.moveLimit - st.moves)]);
+  if (maze.timeLimitMs) stats.push(["hud-clock", "clock", t("seconds", { n: Math.ceil((maze.timeLimitMs - game.elapsedMs) / 1000) })]);
+  if (maze.crushers.length) stats.push(["hud-crushers", "crushers", st.crushersLeft.length]);
   const hud = ui.place("hud", { anchor: "top", y }, () => {
     ui.row("hud-row", () => {
-      for (const [id, k, v] of [["hud-moves", "moves", st.moves], ["hud-par", "par", lvl.par], ["hud-left", "left", st.remaining]] as const) {
+      for (const [id, k, v] of stats) {
         ui.row(`${id}-pair`, () => {
           ui.style(__l10nStyle("hud-k"), __l10nStyle({ text: { size: hudSize } })).label(t(k));
           ui.style(__l10nStyle("hud-v")).id(id).label(String(v));
         }, { spacing: 5, align: "center" });
       }
-      stars("hud-stars", rules.starsFor(Math.max(st.moves, 1), lvl.par), 18);
+      if (!game.challenge) stars("hud-stars", rules.starsFor(Math.max(st.moves, 1), lvl.par), 18);
     }, { spacing: L.land ? 12 : 18, align: "center", padding: { top: L.land ? 0 : 2, bottom: L.land ? 0 : 4 } });
   });
   y += hud.height / L.sc + 2;
@@ -343,7 +366,12 @@ function gameScreen(L: Layout): void {
   boardRect.x = L.ox + board.x * sc; boardRect.y = L.oy + board.y * sc;
   boardRect.w = Math.max(1, board.w * sc); boardRect.h = Math.max(1, board.h * sc);
   render.drawBoard(boardRect.x, boardRect.y, boardRect.w, boardRect.h);
-  ui.target(`${t("level", { n: levelNumber(game.idx) })}: ${game.board!.cells.length}`, { x: boardRect.x, y: boardRect.y, width: boardRect.w, height: boardRect.h }, { role: "label" });
+  ui.target(`${game.challenge ? title : t("level", { n: levelNumber(game.idx) })}: ${maze.cells.length}`, { x: boardRect.x, y: boardRect.y, width: boardRect.w, height: boardRect.h }, { role: "label" });
+  for (const cell of maze.crushers) {
+    const rc = { r: Math.floor(cell / maze.w) + 1, c: cell % maze.w + 1 };
+    const label = st.crushersLeft.includes(cell) ? t("crusherTile", rc) : t("struckTile", rc);
+    ui.id(`crusher-${cell}`).target(label, render.cellBounds(cell), { role: "label" });
+  }
   void f;
 }
 function dirButton(d: Dir, w: number, h: number): void {
@@ -401,20 +429,33 @@ function overlay(L: Layout): void {
 function completeCard(w: number): void {
   const c = game.complete;
   if (!c) return;
-  stars("complete-stars", c.stars, 42);
-  const title = c.worldEnd ? t("worldDone", { world: worldName(c.world) }) : t("complete");
+  const cleared = c.reason === "complete";
+  if (cleared && !c.challenge) stars("complete-stars", c.stars, 42);
+  const title = cleared ? c.worldEnd ? t("worldDone", { world: worldName(c.world) }) : t("complete")
+    : c.reason === "out-of-moves" ? t("outOfMoves") : c.reason === "time-up" ? t("timeUp") : t("crusherMissed");
   if (tw(title, "h2", "heading") <= w) ui.style(__l10nStyle("h2")).id("complete-title").heading(title);
   else para(title, w, "h2", "complete-title", true);
-  para(t("completeSub", { moves: c.moves, par: c.par }), w, "p", "complete-sub", true);
+  if (cleared) {
+    para(t("completeSub", { moves: c.moves, par: c.par }), w, "p", "complete-sub", true);
+    if (game.board?.timeLimitMs) {
+      const seconds = Math.ceil((game.board.timeLimitMs - game.elapsedMs) / 1000);
+      para(t("timeLeftResult", { n: seconds }), w, "accent", "complete-time", true);
+    }
+  } else if (game.challenge) {
+    const message = c.reason === "missed-crusher" ? challengeBrief(game.challenge)
+      : t("unpaintedResult", { n: game.state!.remaining });
+    para(message, w, "p", "complete-sub", true);
+  }
+  if (cleared && !c.challenge && c.stars === 3 && c.noHints) para(t("noHints"), w, "accent", "complete-nohints", true);
   const extra = c.last ? t("allDone") : c.newBest ? t("newBest") : "";
   if (extra) para(extra, w, "accent", "complete-extra", true);
   const lb = lbLine();
   if (lb) para(lb, w, "p", "complete-lb", true);
   const list: Btn[] = [
-    { id: "btn-replay", text: t("replay"), act: replay },
-    { id: "btn-complete-levels", text: t("levels"), act: toLevels },
+    { id: "btn-replay", text: t("replay"), ...(c.challenge || (cleared && c.stars < 3) ? { cls: "primary" } : {}), act: replay },
+    { id: "btn-complete-levels", text: c.challenge ? t("challenges") : t("levels"), act: toLevels },
   ];
-  if (!c.last) list.push({ id: "btn-next", text: t("next"), cls: "primary", act: nextLevel });
+  if (!c.last && !c.challenge) list.push({ id: "btn-next", text: t("next"), ...(c.stars < 3 ? {} : { cls: "primary" }), act: nextLevel });
   flow("complete-actions", list, w);
 }
 function howtoCard(w: number): void {

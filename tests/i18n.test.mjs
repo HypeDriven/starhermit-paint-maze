@@ -33,6 +33,7 @@ test('every key the engine client uses exists in all nine locales, and no table 
   for (const d of ['U', 'D', 'L', 'R']) keys.add('dir.' + d);
   for (const w of ['studio', 'gallery', 'workshop', 'atelier']) keys.add('world.' + w);
   for (const k of ['moves', 'par', 'left', 'tut1', 'tut2', 'tut3', 'tutWorld', 'play', 'continue', 'syncSaving', 'syncSynced', 'syncError']) keys.add(k);
+  for (const k of ['challengeMoves', 'challengeTime', 'challengeCrushers', 'movesLeft', 'clock', 'crushers', 'unpainted']) keys.add(k);
   assert.ok(keys.size > 40, `only ${keys.size} keys`);
   for (const loc of LOCALES) {
     const missing = [...keys].filter((k) => typeof STRINGS[loc][k] !== 'string');

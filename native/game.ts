@@ -5,10 +5,23 @@ import * as rulesJs from "../src/rules.js";
 import * as storageJs from "../src/storage.js";
 
 export type Dir = "U" | "D" | "L" | "R";
-export interface Level { id: string; world: string; w: number; h: number; rows: string[]; start: [number, number]; par: number; solution: string }
-export interface Board { w: number; h: number; floor: Int16Array; cells: number[]; start: number }
-export interface State { pos: number; painted: Uint8Array; remaining: number; moves: number }
-export interface RollResult { state: State; path: number[]; newly: number[] }
+export interface Level { id: string; world: string; w: number; h: number; rows: string[]; start: [number, number]; par: number; solution: string; moveLimit?: number; timeLimitMs?: number }
+export interface Board { w: number; h: number; floor: Int16Array; cells: number[]; start: number; crushers: number[]; moveLimit: number; timeLimitMs: number }
+export interface State { pos: number; painted: Uint8Array; remaining: number; moves: number; crushersLeft: number[] }
+export interface RollResult { state: State; path: number[]; newly: number[]; struck: number | null }
+export type Outcome = "complete" | "out-of-moves" | "time-up" | "missed-crusher";
+export interface Challenge {
+  kind: "moves" | "time" | "crusher";
+  source: string;
+  moveLimit?: number;
+  timeLimitMs?: number;
+  crushers?: [number, number][];
+}
+export const CHALLENGES: Challenge[] = [
+  { kind: "moves", source: "gallery-3", moveLimit: 6 },
+  { kind: "time", source: "gallery-8", timeLimitMs: 25000 },
+  { kind: "crusher", source: "gallery-1", crushers: [[4, 1]] },
+];
 export interface Profile {
   v: 2;
   progress: Record<string, { best: number; stars: number }>;
@@ -25,6 +38,7 @@ export const rules = rulesJs as unknown as {
   legalDirs(board: Board, state: State): Dir[];
   roll(board: Board, state: State, dir: Dir): RollResult | null;
   isComplete(state: State): boolean;
+  outcome(board: Board, state: State, elapsedMs?: number): Outcome | null;
   starsFor(moves: number, par: number): number;
   solve(board: Board, state: State, cap?: number): string | null;
 };
