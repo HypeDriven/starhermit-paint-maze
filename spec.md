@@ -1,7 +1,7 @@
 # Paint Maze — Specification
 
 **Status:** running spec, describing the game as it ships today.
-**Genre:** coverage puzzle · **Players:** 1 · **Platforms:** the StarHermit engine (engine 1.71.0, `engine.minor=70`): natively in the StarHermit client and in browsers through the engine's web runtime; desktop and phones, portrait and landscape.
+**Genre:** coverage puzzle · **Players:** 1 · **Platforms:** the StarHermit engine (engine 1.72.0, `engine.minor=71`): natively in the StarHermit client and in browsers through the engine's web runtime; desktop and phones, portrait and landscape.
 
 ## Game
 
@@ -121,14 +121,14 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 <!-- regional-localization:end -->
 
-## Engine 1.71.0
+## Engine 1.72.0
 
 The loading screen tracks the initial level data, interface styles, and sound assets before opening the title. Runtime readiness follows the same loading state.
 
-Browser play uses the StarHermit 1.71.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+Browser play uses the StarHermit 1.72.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
 
 Browser rendering uses the engine's asynchronous pipeline creation so newly encountered materials do not stall the page. Native play retains the engine's synchronous pipeline behavior.
 
 On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shader programs together and holds that frame until they are linked, blends skinned meshes in one pass, reuses the window pass's depth, and uses a hardware WebGL 2 context when WebGPU's adapter is software.
 
-On engine 1.71.0 (host API minor 70), slow devices get the engine's resolution and quality budget at the lowest graphics levels.
+On engine 1.72.0 (host API minor 71), slow devices get the engine's resolution and quality budget at the lowest graphics levels.
